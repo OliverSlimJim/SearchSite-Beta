@@ -118,7 +118,7 @@ function draw() {
   } else if (e.k === 'search') {
     v.innerHTML = e.results.length
       ? '<div class="results">' + e.results.map(r =>
-        `<div class="r"><a href="#" data-url="${esc(r.url)}">${esc(r.title)}</a><small>${esc(r.url)}</small><p>${esc(r.snippet)}</p></div>`).join('') + '</div>'
+        `<div class="r"><a href="#" data-url="${esc(r.url)}">${esc(r.title)}</a><small>${esc(r.url)}</small><p>${esc(r.snippet)}</p></div>`).join('') + '<p class="msg" style="padding:8px 0;font-size:13px;text-align:left">Results from Marginalia Search, a small independent index.</p></div>'
       : '<p class="msg">No results. Try different words.</p>';
   } else if (e.k === 'error') {
     v.innerHTML = `<div class="err"><h2>Can't open this</h2><p>${esc(e.msg)}</p><button data-retry>Try again</button></div>`;
