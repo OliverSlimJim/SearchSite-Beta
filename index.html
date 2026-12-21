@@ -3,155 +3,180 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sitebrowser</title>
+<title>Site Viewer</title>
 <style>
-:root{--bg:#dfe7ec;--chrome:#14212b;--panel:#f4f7f9;--ink:#14212b;--line:#b8c6d0;--acc:#2f6bff;--mute:#566975}
+:root{--bg:#f0f4f8;--chrome:#1a2332;--panel:#ffffff;--ink:#1a2332;--line:#d0dbe5;--acc:#2f6bff;--mute:#5a6f7f}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{display:flex;flex-direction:column;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+body{display:flex;flex-direction:column;font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
 button{font:inherit;color:inherit}
-#tabs{display:flex;gap:2px;align-items:flex-end;background:var(--chrome);padding:6px 6px 0;overflow-x:auto}
-.tab{display:flex;align-items:center;gap:6px;width:190px;flex:none;padding:6px 6px 6px 12px;border-radius:8px 8px 0 0;background:#24384a;color:#c9d6df;cursor:pointer;font-size:13px}
-.tab.on{background:var(--panel);color:var(--ink)}
-.tab span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tab button,#new{all:unset;cursor:pointer;padding:2px 7px;border-radius:5px}
-.tab button:hover,#new:hover{background:rgba(127,150,170,.3)}
-#new{color:#c9d6df;font-size:18px;margin-bottom:3px}
-#bar{display:flex;gap:6px;padding:8px;background:var(--panel);border-bottom:1px solid var(--line)}
-#bar .nav{width:34px;height:34px;border:0;border-radius:8px;background:transparent;cursor:pointer;font-size:17px}
-#bar .nav:hover:not(:disabled){background:#dbe4ea}
-#bar .nav:disabled{opacity:.3;cursor:default}
+#bar{display:flex;gap:8px;padding:10px 12px;background:var(--panel);border-bottom:1px solid var(--line);align-items:center}
+#bar .nav{width:36px;height:36px;border:0;border-radius:8px;background:transparent;cursor:pointer;font-size:18px}
+#bar .nav:hover:not(:disabled){background:#e8eef4}
+#bar .nav:disabled{opacity:.35;cursor:default}
 #go{flex:1;display:flex}
-#q{flex:1;height:34px;padding:0 14px;border:1px solid var(--line);border-radius:17px;background:#fff;font:inherit}
-#q:focus,.big input:focus{outline:2px solid var(--acc);outline-offset:1px}
-#view{flex:1;min-height:0;position:relative;background:#fff;overflow:auto}
-iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+#q{flex:1;height:38px;padding:0 16px;border:1px solid var(--line);border-radius:19px;background:#fff;font:inherit}
+#q:focus{outline:2px solid var(--acc);outline-offset:1px}
+#view{flex:1;min-height:0;overflow:auto;background:var(--panel)}
 .msg{padding:48px 24px;text-align:center;color:var(--mute)}
-.home{max-width:560px;margin:14vh auto 0;padding:0 20px}
-.home h1{font-size:28px;font-weight:650;margin:0 0 6px}
-.home p{margin:0 0 18px;color:var(--mute)}
+.home{max-width:560px;margin:16vh auto 0;padding:0 20px;text-align:center}
+.home h1{font-size:26px;font-weight:650;margin:0 0 8px}
+.home p{margin:0 0 20px;color:var(--mute)}
 .big{display:flex;gap:8px}
-.big input{flex:1;height:44px;padding:0 16px;border:1px solid var(--line);border-radius:22px;font:inherit}
-.big button{height:44px;padding:0 20px;border:0;border-radius:22px;background:var(--acc);color:#fff;cursor:pointer;font-weight:600}
-.results{max-width:680px;margin:0 auto;padding:20px}
-.r{margin:0 0 22px}
-.r a{color:#1a45c4;font-size:18px;text-decoration:none}
+.big input{flex:1;height:46px;padding:0 18px;border:1px solid var(--line);border-radius:23px;font:inherit}
+.big button{height:46px;padding:0 22px;border:0;border-radius:23px;background:var(--acc);color:#fff;cursor:pointer;font-weight:600}
+.results{max-width:700px;margin:0 auto;padding:24px 20px}
+.r{margin:0 0 24px;padding-bottom:20px;border-bottom:1px solid var(--line)}
+.r:last-child{border-bottom:0}
+.r a{color:#1a45c4;font-size:18px;text-decoration:none;font-weight:500}
 .r a:hover{text-decoration:underline}
-.r small{display:block;color:#2d7a4f;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.r p{margin:2px 0 0;color:#33454f}
-.err{max-width:480px;margin:12vh auto;padding:0 20px;text-align:center}
-.err button{margin-top:10px;padding:8px 16px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:pointer}
+.r small{display:block;color:#2d7a4f;margin:3px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r p{margin:4px 0 0;color:#3a4f5c;font-size:14px}
+.article{max-width:720px;margin:0 auto;padding:32px 24px 60px}
+.article .meta{font-size:13px;color:var(--mute);margin-bottom:8px;word-break:break-all}
+.article h1{font-size:26px;font-weight:650;line-height:1.3;margin:0 0 20px}
+.article .body{font-size:16px;line-height:1.7;white-space:pre-wrap;word-wrap:break-word}
+.err{max-width:480px;margin:14vh auto;padding:0 20px;text-align:center}
+.err button{margin-top:12px;padding:9px 18px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:pointer}
 </style>
 </head>
 <body>
-<div id="tabs"></div>
 <div id="bar">
   <button class="nav" id="back" title="Back" aria-label="Back">&#8592;</button>
-  <button class="nav" id="fwd" title="Forward" aria-label="Forward">&#8594;</button>
-  <button class="nav" id="reload" title="Reload" aria-label="Reload">&#8635;</button>
   <button class="nav" id="home" title="Home" aria-label="Home">&#8962;</button>
-  <form id="go"><input id="q" type="text" placeholder="Search or enter an address" autocomplete="off" aria-label="Address bar"></form>
+  <form id="go"><input id="q" type="text" placeholder="Search or enter an address" autocomplete="off" aria-label="Search"></form>
 </div>
 <div id="view"></div>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let tabs = [], cur = null, nid = 1;
 
-function newTab() {
-  cur = { id: nid++, title: 'New tab', hist: [{ k: 'home' }], i: 0, loading: false };
-  tabs.push(cur); draw(); $('#q').focus();
+let hist = [{ k: 'home' }];
+let i = 0;
+let loading = false;
+
+function looksLikeUrl(s) {
+  return /^https?:\/\//i.test(s) || /^[^\s\/]+\.[a-z]{2,}(\/\S*)?$/i.test(s);
 }
-function looksLikeUrl(s) { return /^https?:\/\//i.test(s) || /^[^\s\/]+\.[a-z]{2,}(\/\S*)?$/i.test(s); }
+
 function submit(text) {
-  text = text.trim(); if (!text) return;
+  text = text.trim();
+  if (!text) return;
   if (looksLikeUrl(text)) visit('page', /^https?:\/\//i.test(text) ? text : 'https://' + text);
   else visit('search', text);
 }
+
 async function api(p) {
   let r, j;
-  try { r = await fetch(p); j = await r.json(); }
-  catch { throw new Error('Cannot reach the Sitebrowser server. Start it with "node server.js" and open http://localhost:3000.'); }
+  try {
+    r = await fetch(p);
+    j = await r.json();
+  } catch {
+    throw new Error('Cannot reach the server. Make sure it is running.');
+  }
   if (!r.ok) throw new Error(j.error || 'Something went wrong.');
   return j;
 }
-async function visit(kind, arg, t = cur, replace = false) {
-  t.loading = true; draw();
+
+async function visit(kind, arg, replace = false) {
+  loading = true;
+  draw();
   let e;
   try {
-    e = kind === 'page'
-      ? { k: 'page', ...(await api('/api/page?url=' + encodeURIComponent(arg))) }
-      : { k: 'search', q: arg, ...(await api('/api/search?q=' + encodeURIComponent(arg))) };
-  } catch (err) { e = { k: 'error', msg: err.message, kind, arg }; }
-  t.loading = false;
-  if (replace) t.hist[t.i] = e;
-  else { t.hist = t.hist.slice(0, t.i + 1); t.hist.push(e); t.i = t.hist.length - 1; }
-  t.title = e.k === 'page' ? e.title : e.k === 'search' ? e.q : 'New tab';
+    if (kind === 'page') {
+      const data = await api('/api/page?url=' + encodeURIComponent(arg));
+      e = { k: 'page', ...data };
+    } else {
+      const data = await api('/api/search?q=' + encodeURIComponent(arg));
+      e = { k: 'search', q: arg, ...data };
+    }
+  } catch (err) {
+    e = { k: 'error', msg: err.message, kind, arg };
+  }
+  loading = false;
+  if (replace) hist[i] = e;
+  else {
+    hist = hist.slice(0, i + 1);
+    hist.push(e);
+    i = hist.length - 1;
+  }
   draw();
 }
+
 function step(d) {
-  const n = cur.i + d; if (n < 0 || n >= cur.hist.length) return;
-  cur.i = n; const e = cur.hist[n];
-  cur.title = e.k === 'page' ? e.title : e.k === 'search' ? e.q : 'New tab';
+  const n = i + d;
+  if (n < 0 || n >= hist.length) return;
+  i = n;
   draw();
 }
-function closeTab(id) {
-  const n = tabs.findIndex(t => t.id === id); tabs.splice(n, 1);
-  if (!tabs.length) return newTab();
-  if (cur.id === id) cur = tabs[Math.min(n, tabs.length - 1)];
-  draw();
-}
+
 function draw() {
-  $('#tabs').innerHTML = tabs.map(t =>
-    `<div class="tab${t === cur ? ' on' : ''}" data-tab="${t.id}"><span>${esc(t.title)}</span><button data-close="${t.id}" aria-label="Close tab">&#215;</button></div>`
-  ).join('') + '<button id="new" aria-label="New tab" title="New tab">+</button>';
-  const e = cur.hist[cur.i];
-  $('#back').disabled = cur.i === 0;
-  $('#fwd').disabled = cur.i >= cur.hist.length - 1;
+  const e = hist[i];
+  $('#back').disabled = i === 0;
   $('#q').value = e.k === 'page' ? e.url : e.k === 'search' ? e.q : '';
-  const v = $('#view'); v.innerHTML = '';
-  if (cur.loading) { v.innerHTML = '<p class="msg">Loading&hellip;</p>'; return; }
+
+  const v = $('#view');
+  v.innerHTML = '';
+
+  if (loading) {
+    v.innerHTML = '<p class="msg">Loading&hellip;</p>';
+    return;
+  }
+
   if (e.k === 'page') {
-    const f = document.createElement('iframe');
-    f.setAttribute('sandbox', 'allow-scripts'); // no same-origin, no popups, no top navigation
-    f.srcdoc = e.html; f.title = e.title; v.append(f);
+    v.innerHTML = `
+      <div class="article">
+        <div class="meta">${esc(e.url)}</div>
+        <h1>${esc(e.title)}</h1>
+        <div class="body">${esc(e.text || 'No readable content found.')}</div>
+      </div>`;
   } else if (e.k === 'search') {
-    v.innerHTML = e.results.length
-      ? '<div class="results">' + e.results.map(r =>
-        `<div class="r"><a href="#" data-url="${esc(r.url)}">${esc(r.title)}</a><small>${esc(r.url)}</small><p>${esc(r.snippet)}</p></div>`).join('') + '<p class="msg" style="padding:8px 0;font-size:13px;text-align:left">Results from Marginalia Search, a small independent index.</p></div>'
-      : '<p class="msg">No results. Try different words.</p>';
+    if (!e.results || !e.results.length) {
+      v.innerHTML = '<p class="msg">No results. Try different words.</p>';
+    } else {
+      v.innerHTML = '<div class="results">' + e.results.map(r =>
+        `<div class="r">
+          <a href="#" data-url="${esc(r.url)}">${esc(r.title)}</a>
+          <small>${esc(r.url)}</small>
+          <p>${esc(r.snippet)}</p>
+        </div>`
+      ).join('') + '</div>';
+    }
   } else if (e.k === 'error') {
     v.innerHTML = `<div class="err"><h2>Can't open this</h2><p>${esc(e.msg)}</p><button data-retry>Try again</button></div>`;
   } else {
-    v.innerHTML = `<div class="home"><h1>Sitebrowser</h1><p>Search the web or enter an address. Everything opens right here.</p>
-      <form class="big" id="hf"><input id="hq" placeholder="Search or enter an address" aria-label="Search"><button>Search</button></form></div>`;
+    v.innerHTML = `
+      <div class="home">
+        <h1>Site Viewer</h1>
+        <p>Search the web and read pages in a clean view.</p>
+        <form class="big" id="hf">
+          <input id="hq" placeholder="Search or enter an address" aria-label="Search">
+          <button>Search</button>
+        </form>
+      </div>`;
     $('#hf').onsubmit = ev => { ev.preventDefault(); submit($('#hq').value); };
   }
 }
 
 document.addEventListener('click', ev => {
-  const el = ev.target;
-  if (el.closest('#new')) return newTab();
-  const c = el.closest('[data-close]'); if (c) return closeTab(+c.dataset.close);
-  const t = el.closest('[data-tab]'); if (t) { cur = tabs.find(x => x.id === +t.dataset.tab); return draw(); }
-  const a = el.closest('[data-url]'); if (a) { ev.preventDefault(); return visit('page', a.dataset.url); }
-  if (el.closest('[data-retry]')) { const e = cur.hist[cur.i]; visit(e.kind, e.arg, cur, true); }
+  const a = ev.target.closest('[data-url]');
+  if (a) { ev.preventDefault(); return visit('page', a.dataset.url); }
+  if (ev.target.closest('[data-retry]')) {
+    const e = hist[i];
+    visit(e.kind, e.arg, true);
+  }
 });
+
 $('#go').onsubmit = ev => { ev.preventDefault(); submit($('#q').value); };
 $('#back').onclick = () => step(-1);
-$('#fwd').onclick = () => step(1);
-$('#home').onclick = () => { cur.hist = cur.hist.slice(0, cur.i + 1); cur.hist.push({ k: 'home' }); cur.i++; cur.title = 'New tab'; draw(); };
-$('#reload').onclick = () => {
-  const e = cur.hist[cur.i];
-  if (e.k === 'page') visit('page', e.url, cur, true);
-  else if (e.k === 'search') visit('search', e.q, cur, true);
+$('#home').onclick = () => {
+  hist = hist.slice(0, i + 1);
+  hist.push({ k: 'home' });
+  i++;
+  draw();
 };
-// Links and GET forms inside a page come back here, so they open in the same tab.
-window.addEventListener('message', ev => {
-  const f = document.querySelector('iframe');
-  if (f && ev.source === f.contentWindow && ev.data && ev.data.sb === 'nav') visit('page', ev.data.url);
-});
-newTab();
+
+draw();
 </script>
 </body>
 </html>

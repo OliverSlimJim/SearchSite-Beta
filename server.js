@@ -1,5 +1,6 @@
-// Sitebrowser server. Needs Node 18+. No dependencies.
-// Run: node server.js   then open http://localhost:3000   (search uses Marginalia, no key needed)
+// Sitebrowser server - Search + Content Viewer mode
+// Needs Node 18+. No dependencies.
+// Run: node server.js   then open http://localhost:3000
 const http = require('http'), fs = require('fs'), path = require('path');
 const dns = require('dns').promises, net = require('net');
 
@@ -37,7 +38,7 @@ async function loadPage(start) {
       signal: AbortSignal.timeout(12000),
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
         'Accept-Language': 'en-US,en;q=0.9',
         'Accept-Encoding': 'gzip, deflate, br',
         'Cache-Control': 'max-age=0',
@@ -67,33 +68,58 @@ async function loadPage(start) {
   throw new Error('Too many redirects.');
 }
 
-// Runs inside the sandboxed page: sends link clicks and GET forms to the parent
-// so every navigation stays inside Sitebrowser (no new tabs, no window.open).
-const INJECT = `<script>
-document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a)return;e.preventDefault();
-var raw=a.getAttribute('href')||'';
-if(raw.charAt(0)==='#'){var t=document.getElementById(raw.slice(1));if(t)t.scrollIntoView();return}
-if(/^https?:/.test(a.href))parent.postMessage({sb:'nav',url:a.href},'*')},true);
-document.addEventListener('submit',function(e){e.preventDefault();var f=e.target;
-if((f.getAttribute('method')||'get').toLowerCase()!=='get')return;
-var u=new URL(f.getAttribute('action')||document.baseURI,document.baseURI);
-new FormData(f).forEach(function(v,k){if(typeof v==='string')u.searchParams.set(k,v)});
-parent.postMessage({sb:'nav',url:u.href},'*')},true);
-</script>`;
-
-function clean(html, url) {
-  html = html
+// Simple content extraction - turns a full page into title + readable text
+function extractContent(html, url) {
+  // Remove scripts, styles, svgs, etc.
+  let cleaned = html
     .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<(iframe|object|embed)[\s\S]*?<\/\1>/gi, '')
-    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/<meta[^>]+http-equiv=["']?refresh[^>]*>/gi, '');
-  const head = '<base href="' + url.replace(/"/g, '%22') + '"><meta name="referrer" content="no-referrer">' +
-    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src * data:; media-src *; style-src * \'unsafe-inline\'; font-src *; script-src \'unsafe-inline\'">' + INJECT;
-  return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + head) : head + html;
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<svg[\s\S]*?<\/svg>/gi, '')
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, '');
+
+  // Get title
+  const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(cleaned);
+  let title = titleMatch ? titleMatch[1].replace(/\s+/g, ' ').trim() : '';
+  title = title.slice(0, 200) || url;
+
+  // Try to find main content areas
+  let main = '';
+  const mainMatch = /<(article|main)[^>]*>([\s\S]*?)<\/\1>/i.exec(cleaned);
+  if (mainMatch) {
+    main = mainMatch[2];
+  } else {
+    // Fallback: take body
+    const bodyMatch = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(cleaned);
+    main = bodyMatch ? bodyMatch[1] : cleaned;
+  }
+
+  // Strip remaining tags but keep some structure
+  main = main
+    .replace(/<(nav|header|footer|aside|form|button|input|select|textarea)[\s\S]*?<\/\1>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n\n')
+    .replace(/<\/h[1-6]>/gi, '\n\n')
+    .replace(/<\/li>/gi, '\n')
+    .replace(/<\/div>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+
+  // Limit length
+  if (main.length > 30000) main = main.slice(0, 30000) + '\n\n[Content truncated...]';
+
+  return { title, text: main, url };
 }
 
 async function search(q) {
-  // Marginalia Search: free, no signup. The shared "public" key has a shared rate limit.
   const key = process.env.MARGINALIA_API_KEY || 'public';
   const r = await fetch('https://api2.marginalia-search.com/search?count=15&query=' + encodeURIComponent(q), {
     headers: { 'API-Key': key, accept: 'application/json' },
@@ -108,13 +134,8 @@ async function search(q) {
 }
 
 const send = (res, code, obj) => {
-  // A request may already have been answered or its connection closed.
-  // Never attempt to write a second response.
   if (res.headersSent || res.writableEnded || res.destroyed) return false;
-
-  res.writeHead(code, {
-    'content-type': 'application/json; charset=utf-8'
-  });
+  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(obj));
   return true;
 };
@@ -124,8 +145,8 @@ http.createServer(async (req, res) => {
   try {
     if (u.pathname === '/api/page') {
       const p = await loadPage(u.searchParams.get('url') || '');
-      const t = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(p.html);
-      return send(res, 200, { url: p.url, title: t ? t[1].trim().slice(0, 120) : p.url, html: clean(p.html, p.url) });
+      const content = extractContent(p.html, p.url);
+      return send(res, 200, content);
     }
     if (u.pathname === '/api/search') {
       const q = (u.searchParams.get('q') || '').trim();
@@ -139,12 +160,7 @@ http.createServer(async (req, res) => {
     send(res, 404, { error: 'Not found.' });
   } catch (err) {
     console.error('Request error:', err);
-
-    // Avoid ERR_HTTP_HEADERS_SENT if the response has already started.
     if (res.headersSent || res.writableEnded || res.destroyed) return;
-
-    send(res, 400, {
-      error: err.message || 'An unexpected error occurred.'
-    });
+    send(res, 400, { error: err.message || 'An unexpected error occurred.' });
   }
-}).listen(PORT, () => console.log('Sitebrowser running at http://localhost:' + PORT));
+}).listen(PORT, () => console.log('Sitebrowser (Viewer mode) running at http://localhost:' + PORT));
