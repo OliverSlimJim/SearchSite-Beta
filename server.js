@@ -1,0 +1,110 @@
+// Sitebrowser server. Needs Node 18+. No dependencies.
+// Run: BRAVE_API_KEY=your_key node server.js   then open http://localhost:3000
+const http = require('http'), fs = require('fs'), path = require('path');
+const dns = require('dns').promises, net = require('net');
+
+const PORT = process.env.PORT || 3000;
+const BLOCK = (process.env.BLOCKLIST || '').split(',').map(s => s.trim()).filter(Boolean);
+const MAX_BYTES = 5 * 1024 * 1024;
+
+function isPrivate(ip) {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split('.').map(Number);
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+  }
+  const l = ip.toLowerCase();
+  return l === '::1' || l === '::' || l.startsWith('fc') || l.startsWith('fd') || l.startsWith('fe80') || l.startsWith('::ffff:');
+}
+
+async function checkUrl(u) {
+  let x;
+  try { x = new URL(u); } catch { throw new Error('That address is not valid.'); }
+  if (!/^https?:$/.test(x.protocol)) throw new Error('Only http and https addresses work.');
+  if (BLOCK.some(d => x.hostname === d || x.hostname.endsWith('.' + d))) throw new Error('This site is blocked.');
+  const addrs = await dns.lookup(x.hostname, { all: true });
+  if (addrs.some(a => isPrivate(a.address))) throw new Error('This address is not allowed.');
+  return x;
+}
+
+async function loadPage(start) {
+  let url = start;
+  for (let i = 0; i < 5; i++) {
+    const x = await checkUrl(url);
+    const r = await fetch(x, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10000),
+      headers: { 'user-agent': 'Mozilla/5.0 (compatible; Sitebrowser/0.1)', accept: 'text/html,application/xhtml+xml' }
+    });
+    const loc = r.headers.get('location');
+    if (r.status >= 300 && r.status < 400 && loc) { url = new URL(loc, x).href; continue; }
+    if (!/text\/html|application\/xhtml/.test(r.headers.get('content-type') || '')) throw new Error('Only web pages can be shown.');
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > MAX_BYTES) throw new Error('This page is too large.');
+    return { url: x.href, html: buf.toString('utf8') };
+  }
+  throw new Error('Too many redirects.');
+}
+
+// Runs inside the sandboxed page: sends link clicks and GET forms to the parent
+// so every navigation stays inside Sitebrowser (no new tabs, no window.open).
+const INJECT = `<script>
+document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a)return;e.preventDefault();
+var raw=a.getAttribute('href')||'';
+if(raw.charAt(0)==='#'){var t=document.getElementById(raw.slice(1));if(t)t.scrollIntoView();return}
+if(/^https?:/.test(a.href))parent.postMessage({sb:'nav',url:a.href},'*')},true);
+document.addEventListener('submit',function(e){e.preventDefault();var f=e.target;
+if((f.getAttribute('method')||'get').toLowerCase()!=='get')return;
+var u=new URL(f.getAttribute('action')||document.baseURI,document.baseURI);
+new FormData(f).forEach(function(v,k){if(typeof v==='string')u.searchParams.set(k,v)});
+parent.postMessage({sb:'nav',url:u.href},'*')},true);
+</script>`;
+
+function clean(html, url) {
+  html = html
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<(iframe|object|embed)[\s\S]*?<\/\1>/gi, '')
+    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/<meta[^>]+http-equiv=["']?refresh[^>]*>/gi, '');
+  const head = '<base href="' + url.replace(/"/g, '%22') + '"><meta name="referrer" content="no-referrer">' +
+    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src * data:; media-src *; style-src * \'unsafe-inline\'; font-src *; script-src \'unsafe-inline\'">' + INJECT;
+  return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + head) : head + html;
+}
+
+async function search(q) {
+  const key = process.env.BRAVE_API_KEY;
+  if (!key) throw new Error('Search is not set up. Start the server with BRAVE_API_KEY.');
+  const r = await fetch('https://api.search.brave.com/res/v1/web/search?safesearch=strict&count=15&q=' + encodeURIComponent(q), {
+    headers: { 'X-Subscription-Token': key, accept: 'application/json' }
+  });
+  if (!r.ok) throw new Error('Search failed. Try again.');
+  const j = await r.json();
+  return ((j.web && j.web.results) || [])
+    .filter(x => { try { const h = new URL(x.url).hostname; return !BLOCK.some(d => h === d || h.endsWith('.' + d)); } catch { return false; } })
+    .map(x => ({ title: x.title, url: x.url, snippet: x.description || '' }));
+}
+
+const send = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
+
+http.createServer(async (req, res) => {
+  const u = new URL(req.url, 'http://localhost');
+  try {
+    if (u.pathname === '/api/page') {
+      const p = await loadPage(u.searchParams.get('url') || '');
+      const t = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(p.html);
+      return send(res, 200, { url: p.url, title: t ? t[1].trim().slice(0, 120) : p.url, html: clean(p.html, p.url) });
+    }
+    if (u.pathname === '/api/search') {
+      const q = (u.searchParams.get('q') || '').trim();
+      if (!q) throw new Error('Type something to search for.');
+      return send(res, 200, { results: await search(q) });
+    }
+    if (u.pathname === '/') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      return res.end(fs.readFileSync(path.join(__dirname, 'public', 'index.html')));
+    }
+    send(res, 404, { error: 'Not found.' });
+  } catch (err) {
+    send(res, 400, { error: err.message });
+  }
+}).listen(PORT, () => console.log('Sitebrowser running at http://localhost:' + PORT));
