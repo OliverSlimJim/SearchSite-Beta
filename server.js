@@ -1,6 +1,11 @@
 // Sitebrowser server - Search + Content Viewer mode
 // Needs Node 18+. No dependencies.
 // Run: node server.js   then open http://localhost:3000
+//
+// Search backends (automatic fallback):
+//   1. Marginalia  - set MARGINALIA_API_KEY (or uses "public")
+//   2. Tavily      - set TAVILY_API_KEY
+//
 const http = require('http'), fs = require('fs'), path = require('path');
 const dns = require('dns').promises, net = require('net');
 
@@ -68,9 +73,7 @@ async function loadPage(start) {
   throw new Error('Too many redirects.');
 }
 
-// Simple content extraction - turns a full page into title + readable text
 function extractContent(html, url) {
-  // Remove scripts, styles, svgs, etc.
   let cleaned = html
     .replace(/<script[\s\S]*?<\/script>/gi, '')
     .replace(/<style[\s\S]*?<\/style>/gi, '')
@@ -78,23 +81,19 @@ function extractContent(html, url) {
     .replace(/<noscript[\s\S]*?<\/noscript>/gi, '')
     .replace(/<!--[\s\S]*?-->/g, '');
 
-  // Get title
   const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(cleaned);
   let title = titleMatch ? titleMatch[1].replace(/\s+/g, ' ').trim() : '';
   title = title.slice(0, 200) || url;
 
-  // Try to find main content areas
   let main = '';
   const mainMatch = /<(article|main)[^>]*>([\s\S]*?)<\/\1>/i.exec(cleaned);
   if (mainMatch) {
     main = mainMatch[2];
   } else {
-    // Fallback: take body
     const bodyMatch = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(cleaned);
     main = bodyMatch ? bodyMatch[1] : cleaned;
   }
 
-  // Strip remaining tags but keep some structure
   main = main
     .replace(/<(nav|header|footer|aside|form|button|input|select|textarea)[\s\S]*?<\/\1>/gi, '')
     .replace(/<br\s*\/?>/gi, '\n')
@@ -113,25 +112,86 @@ function extractContent(html, url) {
     .replace(/[ \t]{2,}/g, ' ')
     .trim();
 
-  // Limit length
   if (main.length > 30000) main = main.slice(0, 30000) + '\n\n[Content truncated...]';
 
   return { title, text: main, url };
 }
 
-async function search(q) {
+// ---------- Search backends ----------
+
+async function searchMarginalia(q) {
   const key = process.env.MARGINALIA_API_KEY || 'public';
   const r = await fetch('https://api2.marginalia-search.com/search?count=15&query=' + encodeURIComponent(q), {
     headers: { 'API-Key': key, accept: 'application/json' },
     signal: AbortSignal.timeout(10000)
   });
-  if (r.status === 503 || r.status === 429) throw new Error('Search is busy right now. Wait a few seconds and try again.');
-  if (!r.ok) throw new Error('Search failed. Try again.');
+  if (r.status === 503 || r.status === 429) throw new Error('Marginalia rate limited');
+  if (!r.ok) throw new Error('Marginalia failed (' + r.status + ')');
   const j = await r.json();
   return (j.results || [])
     .filter(x => { try { const h = new URL(x.url).hostname; return !BLOCK.some(d => h === d || h.endsWith('.' + d)); } catch { return false; } })
-    .map(x => ({ title: x.title || x.url, url: x.url, snippet: x.description || '' }));
+    .map(x => ({ title: x.title || x.url, url: x.url, snippet: x.description || '', source: 'marginalia' }));
 }
+
+async function searchTavily(q) {
+  const key = process.env.TAVILY_API_KEY;
+  if (!key) throw new Error('Tavily key not set');
+
+  const r = await fetch('https://api.tavily.com/search', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + key
+    },
+    body: JSON.stringify({
+      query: q,
+      max_results: 12,
+      search_depth: 'basic',
+      include_answer: false
+    }),
+    signal: AbortSignal.timeout(12000)
+  });
+
+  if (r.status === 429) throw new Error('Tavily rate limited');
+  if (!r.ok) throw new Error('Tavily failed (' + r.status + ')');
+  const j = await r.json();
+
+  return (j.results || [])
+    .filter(x => { try { const h = new URL(x.url).hostname; return !BLOCK.some(d => h === d || h.endsWith('.' + d)); } catch { return false; } })
+    .map(x => ({
+      title: x.title || x.url,
+      url: x.url,
+      snippet: x.content || x.snippet || '',
+      source: 'tavily'
+    }));
+}
+
+async function search(q) {
+  const backends = [
+    { name: 'Marginalia', fn: searchMarginalia },
+    { name: 'Tavily', fn: searchTavily }
+  ];
+
+  const errors = [];
+
+  for (const backend of backends) {
+    try {
+      const results = await backend.fn(q);
+      if (results && results.length > 0) {
+        console.log('Search via', backend.name, '→', results.length, 'results');
+        return results;
+      }
+      errors.push(backend.name + ': no results');
+    } catch (err) {
+      console.warn(backend.name + ' failed:', err.message);
+      errors.push(backend.name + ': ' + err.message);
+    }
+  }
+
+  throw new Error('All search backends failed. ' + errors.join(' | '));
+}
+
+// ---------- Server ----------
 
 const send = (res, code, obj) => {
   if (res.headersSent || res.writableEnded || res.destroyed) return false;
@@ -163,4 +223,7 @@ http.createServer(async (req, res) => {
     if (res.headersSent || res.writableEnded || res.destroyed) return;
     send(res, 400, { error: err.message || 'An unexpected error occurred.' });
   }
-}).listen(PORT, () => console.log('Sitebrowser (Viewer mode) running at http://localhost:' + PORT));
+}).listen(PORT, () => {
+  console.log('Sitebrowser (Viewer mode) running at http://localhost:' + PORT);
+  console.log('Search backends: Marginalia' + (process.env.TAVILY_API_KEY ? ' + Tavily' : ' (add TAVILY_API_KEY for fallback)'));
+});
