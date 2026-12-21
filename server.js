@@ -86,7 +86,17 @@ async function search(q) {
     .map(x => ({ title: x.title || x.url, url: x.url, snippet: x.description || '' }));
 }
 
-const send = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
+const send = (res, code, obj) => {
+  // A request may already have been answered or its connection closed.
+  // Never attempt to write a second response.
+  if (res.headersSent || res.writableEnded || res.destroyed) return false;
+
+  res.writeHead(code, {
+    'content-type': 'application/json; charset=utf-8'
+  });
+  res.end(JSON.stringify(obj));
+  return true;
+};
 
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://localhost');
@@ -107,6 +117,13 @@ http.createServer(async (req, res) => {
     }
     send(res, 404, { error: 'Not found.' });
   } catch (err) {
-    send(res, 400, { error: err.message });
+    console.error('Request error:', err);
+
+    // Avoid ERR_HTTP_HEADERS_SENT if the response has already started.
+    if (res.headersSent || res.writableEnded || res.destroyed) return;
+
+    send(res, 400, {
+      error: err.message || 'An unexpected error occurred.'
+    });
   }
 }).listen(PORT, () => console.log('Sitebrowser running at http://localhost:' + PORT));
