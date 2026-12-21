@@ -31,14 +31,35 @@ async function loadPage(start) {
   let url = start;
   for (let i = 0; i < 5; i++) {
     const x = await checkUrl(url);
+
     const r = await fetch(x, {
       redirect: 'manual',
-      signal: AbortSignal.timeout(10000),
-      headers: { 'user-agent': 'Mozilla/5.0 (compatible; Sitebrowser/0.1)', accept: 'text/html,application/xhtml+xml' }
+      signal: AbortSignal.timeout(12000),
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
+        'Accept-Language': 'en-US,en;q=0.9',
+        'Accept-Encoding': 'gzip, deflate, br',
+        'Cache-Control': 'max-age=0',
+        'Sec-Ch-Ua': '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+        'Sec-Ch-Ua-Mobile': '?0',
+        'Sec-Ch-Ua-Platform': '"Windows"',
+        'Sec-Fetch-Dest': 'document',
+        'Sec-Fetch-Mode': 'navigate',
+        'Sec-Fetch-Site': 'none',
+        'Sec-Fetch-User': '?1',
+        'Upgrade-Insecure-Requests': '1'
+      }
     });
+
     const loc = r.headers.get('location');
-    if (r.status >= 300 && r.status < 400 && loc) { url = new URL(loc, x).href; continue; }
-    if (!/text\/html|application\/xhtml/.test(r.headers.get('content-type') || '')) throw new Error('Only web pages can be shown.');
+    if (r.status >= 300 && r.status < 400 && loc) {
+      url = new URL(loc, x).href;
+      continue;
+    }
+    if (!/text\/html|application\/xhtml/.test(r.headers.get('content-type') || '')) {
+      throw new Error('Only web pages can be shown.');
+    }
     const buf = Buffer.from(await r.arrayBuffer());
     if (buf.length > MAX_BYTES) throw new Error('This page is too large.');
     return { url: x.href, html: buf.toString('utf8') };
@@ -113,7 +134,7 @@ http.createServer(async (req, res) => {
     }
     if (u.pathname === '/') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      return res.end(fs.readFileSync(path.join(__dirname, 'public', 'index.html')));
+      return res.end(fs.readFileSync(path.join(__dirname, 'index.html')));
     }
     send(res, 404, { error: 'Not found.' });
   } catch (err) {
