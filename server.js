@@ -1,5 +1,5 @@
 // Sitebrowser server. Needs Node 18+. No dependencies.
-// Run: BRAVE_API_KEY=your_key node server.js   then open http://localhost:3000
+// Run: node server.js   then open http://localhost:3000   (search uses Marginalia, no key needed)
 const http = require('http'), fs = require('fs'), path = require('path');
 const dns = require('dns').promises, net = require('net');
 
@@ -72,16 +72,18 @@ function clean(html, url) {
 }
 
 async function search(q) {
-  const key = process.env.BRAVE_API_KEY;
-  if (!key) throw new Error('Search is not set up. Start the server with BRAVE_API_KEY.');
-  const r = await fetch('https://api.search.brave.com/res/v1/web/search?safesearch=strict&count=15&q=' + encodeURIComponent(q), {
-    headers: { 'X-Subscription-Token': key, accept: 'application/json' }
+  // Marginalia Search: free, no signup. The shared "public" key has a shared rate limit.
+  const key = process.env.MARGINALIA_API_KEY || 'public';
+  const r = await fetch('https://api2.marginalia-search.com/search?count=15&query=' + encodeURIComponent(q), {
+    headers: { 'API-Key': key, accept: 'application/json' },
+    signal: AbortSignal.timeout(10000)
   });
+  if (r.status === 503 || r.status === 429) throw new Error('Search is busy right now. Wait a few seconds and try again.');
   if (!r.ok) throw new Error('Search failed. Try again.');
   const j = await r.json();
-  return ((j.web && j.web.results) || [])
+  return (j.results || [])
     .filter(x => { try { const h = new URL(x.url).hostname; return !BLOCK.some(d => h === d || h.endsWith('.' + d)); } catch { return false; } })
-    .map(x => ({ title: x.title, url: x.url, snippet: x.description || '' }));
+    .map(x => ({ title: x.title || x.url, url: x.url, snippet: x.description || '' }));
 }
 
 const send = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
